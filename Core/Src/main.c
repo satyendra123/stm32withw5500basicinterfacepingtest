@@ -34,7 +34,6 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define TCP_SERVER_PORT     5000
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -49,12 +48,11 @@ UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 
-uint8_t bufSize[8] = {2,2,2,2,2,2,2,2};
-
-wiz_NetInfo getInfo ={ .mac={0},  					//Mac address
-	  		  	  	   .ip ={0}, 					// IP address
-	    			   .sn ={0},					//Subnet mask
-	    			   .gw ={0}};
+wiz_NetInfo netInfo ={ .mac={0x00,0x08,0xdc,0xab,0xcd,0xef},
+    		  	  	   .ip ={192,168,1,154},
+  					   .sn ={255,255,255,0},
+  					   .gw ={192,168,1,1},
+  					   .dns = {8, 8, 8, 8}};
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -84,6 +82,23 @@ uint8_t spi_rb(void){
 
 void spi_wb(uint8_t b){
 	HAL_SPI_Transmit(&hspi1,&b,1,0xFFFFFFFF);
+}
+
+void wizChipInit(){
+	  reg_wizchip_cs_cbfunc(cs_sel,cs_desel);
+	  reg_wizchip_spi_cbfunc(spi_rb,spi_wb);
+	  uint8_t bufSize[8] = {2,2,2,2,2,2,2,2};
+	  wizchip_init(bufSize,bufSize);
+}
+
+uint8_t checkLinkStatus(void){
+	uint8_t phycfgr = getPHYCFGR();
+	if(phycfgr & PHYCFGR_LNK_ON){
+		return 1;
+	}
+	else{
+		return 0;
+	}
 }
 
 void trigger_relay(void)
@@ -127,19 +142,13 @@ int main(void)
   MX_SPI1_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
+  wizChipInit();
+  wizchip_setnetinfo(&netInfo);
 
-  reg_wizchip_cs_cbfunc(cs_sel,cs_desel);
-  reg_wizchip_spi_cbfunc(spi_rb,spi_wb);
-  wizchip_init(bufSize,bufSize);
-  wiz_NetInfo netInfo ={ .mac={0x00,0x08,0xdc,0xab,0xcd,0xef}, //Mac address
-      		  	  	  	 	   .ip ={192,168,1,56}, 					// IP address
-    						   .sn ={255,255,255,0},					//Subnet mask
-    						   .gw ={192,168,1,1},
-    						   .dns = {8, 8, 8, 8}};					//Gateway address
-        HAL_Delay(500);
-        wizchip_setnetinfo(&netInfo);
-        HAL_Delay(500);
-        wizchip_getnetinfo(&getInfo);
+  while(checkLinkStatus()==0){
+	  HAL_Delay(1000);
+  }
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -149,45 +158,6 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	  if (socket(0, Sn_MR_TCP, TCP_SERVER_PORT, 0) == 0) {
-	  	  	        if (listen(0) == SOCK_OK) {
-	  	  	            while (1) {
-	  	  	                if (getSn_SR(0) == SOCK_ESTABLISHED) {
-
-	  	  	                	// Send Data to PC
-	  	  	                    const char* message1 = "Hello World\r\n";
-	  	  	                    send(0, (uint8_t*)message1, strlen(message1));
-	  	  	                    HAL_Delay(100);
-
-	  	  	                    // Checking whether Data received or not
-	  	  	                    memset(recvBuffer, 0, sizeof(recvBuffer));
-	  	  	                    if (getSn_RX_RSR(0) > 0) {
-	  	  	                        recv(0, (uint8_t*)recvBuffer, getSn_RX_RSR(0));
-	  	  	                    }
-
-
-	  	  	                    // Receive Data from PC and confirm the received Data by sending another message to PC
-	  	  	                    if (strncmp(recvBuffer, "Hello", 5) == 0) {
-	  	  	                        const char* message2 = "Received\r\n";
-	  	  	                        send(0, (uint8_t*)message2, strlen(message2));
-	  	  	                        HAL_GPIO_TogglePin(LED_L1_GPIO_Port, LED_L1_Pin);
-	  	  	                    }
-	  	  	                }
-
-	  	  	                if (!(getPHYCFGR() & PHYCFGR_LNK_ON)) {
-	  	  	                    break;
-	  	  	                }
-
-	  	  	                if (getSn_SR(0) == SOCK_CLOSE_WAIT || getSn_SR(0) == SOCK_CLOSED) {
-	  	  	                    disconnect(0);
-	  	  	                    closesock(0);
-	  	  	                    if (listen(0) != SOCK_OK) {
-	  	  	                        break;
-	  	  	                    }
-	  	  	                }
-	  	  	            }
-	  	  	        }
-	  	  	    }
   }
   /* USER CODE END 3 */
 }
