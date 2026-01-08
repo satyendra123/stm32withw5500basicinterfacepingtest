@@ -143,9 +143,9 @@ int main(void)
 
   while(checkLinkStatus()==0){
 	  HAL_Delay(1000);
-    print("link is disconnected");
+    print("waiting for link to be established");
   }
-  print("link established successfully");
+  print("link established, initializing w5500 ... \n");
 
   /* USER CODE END 2 */
 
